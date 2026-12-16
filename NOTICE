@@ -25,3 +25,10 @@ against:
 
 No proprietary firmware, boot images, vendor source archives or device dumps
 are included in this repository.
+
+- Device bring-up kernel patches under kernel/patches/ (0001-0009) come from
+  the public sagit mainline community work (authors include tangshui9527;
+  0001 is a backport of an ath10k upstream patch referenced in its header)
+  and are GPL-2.0 kernel patches; original headers/sign-offs are preserved.
+- kernel/dts/msm8998-xiaomi-sagit.dts carries its original copyright header
+  (The Linux Foundation / Degdag Mohamed / Dzmitry Sankouski, BSD-3-Clause).

@@ -1,0 +1,102 @@
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index bd0a7fd..d247ea3 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -101,6 +101,9 @@
+ #define USBIN_LT_3P6V_RT_STS_BIT			BIT(1)
+ #define USBIN_COLLAPSE_RT_STS_BIT			BIT(0)
+ 
++#define CMD_OTG						0x140
++#define OTG_EN_BIT					BIT(0)
++
+ #define OTG_CFG						0x153
+ #define OTG_RESERVED_MASK				GENMASK(7, 6)
+ #define DIS_OTG_ON_TLIM_BIT				BIT(5)
+@@ -899,6 +902,7 @@ static const struct smb_init_register smb_init_seq[] = {
+ 	  .val = 0 },
+ 	/* Configure VBUS for software control */
+ 	{ .addr = OTG_CFG, .mask = OTG_EN_SRC_CFG_BIT, .val = 0 },
++	{ .addr = CMD_OTG, .mask = OTG_EN_BIT, .val = 0 },
+ 	/*
+ 	 * Use VBAT to determine the recharge threshold when battery is full
+ 	 * rather than the state of charge.
+@@ -1039,6 +1043,13 @@ static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
+ 	return 0;
+ }
+ 
++static void smb_disable_otg_vbus(void *data)
++{
++	struct smb_chip *chip = data;
++
++	regmap_update_bits(chip->regmap, chip->base + CMD_OTG, OTG_EN_BIT, 0);
++}
++
+ static int smb_probe(struct platform_device *pdev)
+ {
+ 	struct power_supply_config supply_config = {};
+@@ -1179,12 +1190,57 @@ skip_float_voltage:
+ 
+ 	platform_set_drvdata(pdev, chip);
+ 
++	rc = devm_add_action_or_reset(chip->dev, smb_disable_otg_vbus, chip);
++	if (rc)
++		return rc;
++
+ 	/* Initialise charger state */
+ 	schedule_delayed_work(&chip->status_change_work, 0);
+ 
+ 	return 0;
+ }
+ 
++static ssize_t otg_vbus_show(struct device *dev, struct device_attribute *attr,
++			     char *buf)
++{
++	struct smb_chip *chip = dev_get_drvdata(dev);
++	unsigned int val;
++	int rc;
++
++	rc = regmap_read(chip->regmap, chip->base + CMD_OTG, &val);
++	if (rc < 0)
++		return rc;
++
++	return sysfs_emit(buf, "%u\n", !!(val & OTG_EN_BIT));
++}
++
++static ssize_t otg_vbus_store(struct device *dev, struct device_attribute *attr,
++			      const char *buf, size_t count)
++{
++	struct smb_chip *chip = dev_get_drvdata(dev);
++	bool enable;
++	int rc;
++
++	rc = kstrtobool(buf, &enable);
++	if (rc < 0)
++		return rc;
++
++	rc = regmap_update_bits(chip->regmap, chip->base + CMD_OTG,
++				OTG_EN_BIT, enable ? OTG_EN_BIT : 0);
++	if (rc < 0)
++		return rc;
++
++	return count;
++}
++
++static DEVICE_ATTR_RW(otg_vbus);
++
++static struct attribute *smb_attrs[] = {
++	&dev_attr_otg_vbus.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(smb);
++
+ static const struct of_device_id smb_match_id_table[] = {
+ 	{ .compatible = "qcom,pmi8998-charger", .data = "pmi8998" },
+ 	{ .compatible = "qcom,pm660-charger", .data = "pm660" },
+@@ -1197,6 +1253,7 @@ static struct platform_driver qcom_spmi_smb = {
+ 	.driver = {
+ 		.name = "qcom-smbx-charger",
+ 		.of_match_table = smb_match_id_table,
++		.dev_groups = smb_groups,
+ 		},
+ };
+ 

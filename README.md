@@ -2,7 +2,7 @@
 
 **Xiaomi Mi 6 (sagit / MSM8998) mainline Linux：OSM 关闭状态下直接设定 Gold 大核频率（最高实测 2092.8 MHz）**
 
-实验性内核模块与寄存器级调查记录。在单台小米6（上游 Linux 7.3.5 + Debian 13）上验证：
+实验性内核模块、完整内核构建配方与寄存器级调查记录。在单台小米6（上游 Linux 7.3.5 + Debian 13）上验证：
 `goldclk.ko` 通过 CPRh 开环调压 + 直写 perfcl PLL `L_VAL` + 切 APCS RCG 源，
 在 **OSM 保持 disabled** 的前提下把大核（cpu4-7）推到 2.09 GHz。
 
@@ -104,6 +104,33 @@ sudo insmod goldclk.ko idx=20
 5. 开机默认没有 OSM 初始化、没有 cpufreq；本模块只设 gold 簇，silver 由引导器固定在 ~1.5 GHz。
 6. 不要用于未授权的他人设备；仅用于你自己的硬件研究与实验。
 
+## 构建完整内核（可刷机）
+
+本仓库同时带有**完整内核构建配方**（`kernel/` + `scripts/`），可从上游 Linux 7.3.5 完整编译出
+能刷入 Mi 6 的内核镜像，不需要依赖别人预编译的文件（完整源码树由脚本下载，不存进 git）：
+
+```sh
+# 依赖：gcc make flex bison bc libssl-dev python3 xz gzip curl
+sh scripts/build-kernel.sh
+# 产物：$HOME/kbuild/sagit-gold-osm-build/Image.gz-dtb  (完整内核: Image.gz + sagit DTB)
+#       $HOME/kbuild/sagit-gold-osm-build/modules.tar.gz
+#       $HOME/kbuild/sagit-gold-osm-build/patch-report.txt
+
+# 用你现有的可启动 boot.img 作为模板换内核（保留 header/cmdline/ramdisk）
+python3 scripts/replace_kernel.py base-boot.img \
+    $HOME/kbuild/sagit-gold-osm-build/Image.gz-dtb boot-new.img
+
+# fastboot 刷入（或 dd 到 boot 分区，见 kernel/README.md）
+fastboot flash boot boot-new.img
+```
+
+说明：
+- 脚本从清华 TUNA / kernel.org 下载 `linux-7.3.5.tar.xz`，放入 `kernel/dts/`、`kernel/configs/`，
+  打 `kernel/patches/` 补丁后编译 `Image dtbs modules`，把 `Image.gz` 与 `msm8998-xiaomi-sagit.dtb` 拼成 `Image.gz-dtb`。
+- **完整内核源码不入库**（160 MB 源码包），请按 GPL-2.0 从 kernel.org 获取上游 7.3.5 源码 + 本仓库补丁。
+- 换内核后，out-of-tree 模块（`goldclk.ko` 等）要对着新内核重新 `make -C <新内核源码树> M=$PWD modules` 再加载。
+- 详细步骤与风险提示见 [`kernel/README.md`](kernel/README.md)。
+
 ## 仓库内容
 
 | 文件 | 说明 |
@@ -111,6 +138,10 @@ sudo insmod goldclk.ko idx=20
 | `goldclk.c` | **推荐模块**：CPRh 开环调压 + PLL `L_VAL` + RCG 切源（OSM 保持关闭） |
 | `plltry.c` | 底层探针：单独读写 PLL、CPRh、RCG 的调试模块（含 `rcgsel`/`seq`/`setcpr` 等参数，部分操作有挂死风险） |
 | `osmfull.c` | OSM 完整序列/寄存器探测模块（mode 0–13，研究用；部分 mode 会挂死或需要重启，慎用） |
+| `kernel/` | 完整内核构建配方：sagit DTS、defconfig、`mi6.fragment`、设备驱动补丁、构建说明 |
+| `scripts/build-kernel.sh` | 下载上游 7.3.5 + 打补丁 → 编出 `Image.gz-dtb` 与 `modules.tar.gz` |
+| `scripts/replace_kernel.py` | 用现有 boot.img 模板替换内核，生成可刷 `boot*.img` |
+| `Makefile` | 编译三个 out-of-tree 模块（需指定目标内核树） |
 | `docs/` | 寄存器级调查记录（先读 `docs/README.md`） |
 | `NOTICE` | 第三方出处与致谢 |
 | `LICENSE` | GPL-2.0（全文） |

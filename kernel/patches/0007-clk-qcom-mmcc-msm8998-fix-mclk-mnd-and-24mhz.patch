@@ -1,0 +1,57 @@
+From: tangshui9527 <tangshui1122@gmail.com>
+Subject: [PATCH] clk: qcom: mmcc-msm8998: enable mnd_width on mclk0..3 and source 24MHz from GPLL0/2
+
+Upstream mmcc-msm8998 omitted .mnd_width = 8 on mclk0_clk_src..mclk3_clk_src,
+and upstream gcc-msm8998 parents gcc_mmss_gpll0_div_clk to 600MHz gpll0_out_main
+without a /2 divider. Enable 8-bit MND on mclk0..3 and derive 24MHz from P_GPLL0
+with hid_div=2 (600MHz / 2 * 2 / 25 = 24MHz) without altering GCC early init.
+
+---
+diff --git a/drivers/clk/qcom/mmcc-msm8998.c b/drivers/clk/qcom/mmcc-msm8998.c
+index 5c37be7..2b8b6d1 100644
+--- a/drivers/clk/qcom/mmcc-msm8998.c
++++ b/drivers/clk/qcom/mmcc-msm8998.c
+@@ -878,17 +878,18 @@ static const struct freq_tbl ftbl_mclk_clk_src[] = {
+ 	F(9600000, P_XO, 2, 0, 0),
+ 	F(16666667, P_GPLL0_DIV, 2, 1, 9),
+ 	F(19200000, P_XO, 1, 0, 0),
+-	F(24000000, P_GPLL0_DIV, 1, 2, 25),
++	F(24000000, P_GPLL0, 2, 2, 25),
+ 	F(33333333, P_GPLL0_DIV, 1, 2, 9),
+ 	F(48000000, P_GPLL0, 1, 2, 25),
+ 	F(66666667, P_GPLL0, 1, 2, 9),
+ 	{ }
+ };
+ 
+ static struct clk_rcg2 mclk0_clk_src = {
+ 	.cmd_rcgr = 0x3360,
++	.mnd_width = 8,
+ 	.hid_width = 5,
+ 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
+ 	.freq_tbl = ftbl_mclk_clk_src,
+ 	.clkr.hw.init = &(struct clk_init_data){
+ 		.name = "mclk0_clk_src",
+@@ -900,6 +901,7 @@ static struct clk_rcg2 mclk0_clk_src = {
+ 
+ static struct clk_rcg2 mclk1_clk_src = {
+ 	.cmd_rcgr = 0x3390,
++	.mnd_width = 8,
+ 	.hid_width = 5,
+ 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
+ 	.freq_tbl = ftbl_mclk_clk_src,
+@@ -913,6 +915,7 @@ static struct clk_rcg2 mclk1_clk_src = {
+ 
+ static struct clk_rcg2 mclk2_clk_src = {
+ 	.cmd_rcgr = 0x33c0,
++	.mnd_width = 8,
+ 	.hid_width = 5,
+ 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
+ 	.freq_tbl = ftbl_mclk_clk_src,
+@@ -926,6 +929,7 @@ static struct clk_rcg2 mclk2_clk_src = {
+ 
+ static struct clk_rcg2 mclk3_clk_src = {
+ 	.cmd_rcgr = 0x33f0,
++	.mnd_width = 8,
+ 	.hid_width = 5,
+ 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
+ 	.freq_tbl = ftbl_mclk_clk_src,
