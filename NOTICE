@@ -1,0 +1,27 @@
+Third-party attribution / 第三方出处
+
+The register layouts, LUT/speed-bin data and hardware sequences used by the
+modules and documents in this repository were derived from or cross-checked
+against:
+
+- Linux kernel (GPL-2.0-only)
+  https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
+  (in particular drivers/clk/qcom/clk-alpha-pll.c, clk-rcg2.c,
+   gcc-msm8998.c, arch/arm64/boot/dts/qcom/msm8998.dtsi)
+
+- Qualcomm MSM8998 vendor clock driver clk-cpu-osm.c
+  (GPL-2.0; Copyright (c) 2016-2017, The Linux Foundation; as published in
+  Android kernel source releases for MSM8998 devices), plus the corresponding
+  msm8998 DT bits. No vendor source file is redistributed here; only derived
+  register values / sequences are used and documented.
+
+- AngeloGioacchino Del Regno, "cpufreq: qcom-hw: implement CPRh aware OSM
+  programming" series (GPL-2.0), Linux PM mailing list, up to v15 (2024-07).
+  Not redistributed; referenced for the OSM/CPRh register model.
+
+- ilertnost/kernel_xiaomi_msm8998-mainline (Linux kernel tree, GPL-2.0):
+  public Xiaomi Mi 6 (sagit) mainline bring-up and msm8998 cpufreq work,
+  referred to for cross-checking observations.
+
+No proprietary firmware, boot images, vendor source archives or device dumps
+are included in this repository.

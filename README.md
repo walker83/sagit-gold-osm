@@ -1,0 +1,121 @@
+# sagit-gold-osm
+
+**Xiaomi Mi 6 (sagit / MSM8998) mainline Linux：OSM 关闭状态下直接设定 Gold 大核频率（最高实测 2092.8 MHz）**
+
+实验性内核模块与寄存器级调查记录。在单台小米6（上游 Linux 7.3.5 + Debian 13）上验证：
+`goldclk.ko` 通过 CPRh 开环调压 + 直写 perfcl PLL `L_VAL` + 切 APCS RCG 源，
+在 **OSM 保持 disabled** 的前提下把大核（cpu4-7）推到 2.09 GHz。
+
+> ⚠️ **警告 / DISCLAIMER**
+> - 这是实验性 PoC，不是稳定版驱动。仅在单台设备上做过短时（15s 满载）验证，**没有**长期稳定性/温升/老化测试。
+> - 固定频率、**无 DVFS、无温控降频**，CPRh 开环电压 900–1050 mV，存在**挂死、过热、器件损坏**风险。
+> - 仅面向已解锁 bootloader 并自行编译 mainline 内核的 sagit 设备主人；使用后果自负，不提供任何担保（见 `LICENSE`）。
+> - 操作前请确认你能通过按键/看门狗/刷回原厂 boot 分区恢复设备。
+
+---
+
+## 它解决什么问题
+
+mainline 下 MSM8998 没有可用的 cpufreq 驱动，且这台机器引导器**没有初始化 OSM**（sequencer 微码 RAM 与大多数参数槽还被 TZ 写保护）。
+结果：Gold 簇停在 RCG = GPLL 的约 307 MHz，吞吐只有 Silver 簇的 1/5。
+
+本仓库走的是"**不碰 OSM、不装微码**"的旁路：
+
+1. **CPRh apc1（`0x179c4000`）开环调压**：先开 `gcc_hmss_rbcpr_clk`（GCC clk id 82），
+   再给 26 个 corner 写目标电压：`step = (mV - 352) / 4`，`corner = step | step<<8 | BIT(29)`，`ctl = 0x9a200b1`。
+2. **直写 perfcl PLL `L_VAL`**（`0x17816000 + 0x04`）：`MODE=0x7` 运行中直接生效，**不需要** 0→2→6→7 重锁。
+   频率 = `L × 19.2 MHz`。
+3. **切 APCS RCG 源**（`0x17811000`）：写 `CFG=0x500`（`SRC_SEL=5` PLL early，`hid_div=0`），
+   再写 `CMD |= BIT(0)` 并轮询清零。
+
+**关键：全程不要 enable OSM**（`0x179c3004=1`）。OSM 一旦接管，PLL `L_VAL` 写入就不再影响频率；
+"600 MHz" 也只是 OSM 把 RCG 切到 GPLL0 的结果，并非真正在 PLL 上跑（详见 `docs/`）。
+
+## 实测数据
+
+设备：Xiaomi Mi 6 (sagit, MSM8998)，上游 Linux 7.3.5 + Debian 13 arm64。
+吞吐使用自写整数基准（`mi6bench int`，与频率近似线性；614.4 MHz ≈ 122.4 MIT/s）。
+
+| `idx` | `L_VAL` | 电压 | 频率 | 吞吐 | 备注 |
+|---|---|---|---|---|---|
+| — | `0x20` | — | ~307 MHz | 59.8 MIT/s | 开机原始态（RCG=GPLL/div） |
+| 15 | `0x49` | 900 mV | 1401.6 MHz | 278.0 MIT/s | 稳 |
+| 20 | `0x5d` | 983 mV | 1785.6 MHz | 354.4 MIT/s | 稳 |
+| **24** | **`0x6d`** | **1050 mV** | **2092.8 MHz** | **415.6–418.0 MIT/s** | 模块默认最高档；15 s 满载 34.9 °C |
+
+同时 Silver 簇不受影响（308.3 MIT/s），温度传感器 34–35 °C，8 核在线。
+
+> 模块默认 `idx=15`（1.4 GHz / 900 mV）偏保守；要 2.09 GHz 需显式 `idx=24`。
+> 不同体质/散热条件下结果可能不同，建议从低档逐步试。
+
+## 前置条件
+
+- 内核：upstream Linux 7.3.5+（有 `qcom_scm`、`gcc-msm8998`、APCS 时钟/复位支持），
+  已能在 sagit 上启动并加载 out-of-tree 模块（有内核头/构建目录）。
+- 干净开机态：**OSM 未被任何服务/模块 enable**（没有写 `0x179c3004=1`、没有写 `perf_state`）。
+- 已解锁 bootloader，有 root，有可回滚的 boot 镜像。
+- 若系统里没有 cpufreq 驱动（固定频率）：DT 的 `capacity-dmips-mhz` 应保持 gold=1536（不要用 198），
+  否则调度器不会用大核。注意 198 是旧实验补丁，正常上游是 1536。
+
+## 构建与使用
+
+```sh
+# 1) 编译（指向你的目标内核构建目录）
+make -C /path/to/linux-7.3.5 M=$PWD modules
+
+# 2) 加载（按需选档，建议先保守档）
+sudo insmod goldclk.ko idx=15        # 1401.6 MHz / 900 mV
+sudo insmod goldclk.ko idx=20        # 1785.6 MHz / 983 mV
+sudo insmod goldclk.ko idx=24        # 2092.8 MHz / 1050 mV
+
+# 3) 看日志
+dmesg | grep goldclk
+# goldclk: start idx=24 mv=1050 rcg=0x500
+# goldclk: CPRh mv=1050 step=174 ctl=0x9a200b1 status=...
+# goldclk: done RCG CMD=0x2 CFG=0x500 | PLL MODE=0x7 L=0x6d USER=0x9 STAT=0x10000
+
+# 4) 换档：rmmod 后重新 insmod 其他 idx
+sudo rmmod goldclk
+sudo insmod goldclk.ko idx=20
+```
+
+`goldclk` 参数：
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `idx` | `15` | 档位索引（`goldclk.c` 内置 25 档 LUT，包含频率/电压） |
+| `mv` | `0` | 覆盖目标电压（mV），0=用 LUT 里的值 |
+| `rcg` | `0x500` | APCS RCG `CFG` 值：`0x500`=PLL early 满速；`0x300`=PLL main（可能 ÷2，取决于 USER_CTL） |
+| `docpr` | `1` | 是否执行 CPRh 开环调压 |
+| `do_pll` | `1` | 是否写 PLL `L_VAL` |
+
+**回滚/恢复**：`rmmod goldclk` 不会还原硬件状态（寄存器保持）。**整机重启**回到开机原始态（约 307 MHz）。
+不会修改 flash / boot 分区。
+
+## 注意事项（踩过的坑）
+
+1. **不要 enable OSM 后再写 PLL**：`0x179c3004=1` 或写 `perf_state` 会让 RCG 切到 GPLL0（`CFG=0x400`，600 MHz）、
+   `STAT` 掉锁，之后 `L_VAL` 写入不再生效。
+2. **不要做 PLL `MODE 0→2→6→7` relock**，尤其是在 RCG 正挂在 PLL 上时——会把 CPU 时钟停掉导致整机挂死。
+   本方案在 `MODE=7` 运行中直接改 `L_VAL` 即可。
+3. **碰 CPRh 前必须先开 `gcc_hmss_rbcpr_clk`**，否则读 `0x179c4000` 会总线挂死。
+4. **这不是 TrustZone 绕过**：恰恰相反，调查证实 TZ 保护了 sequencer 微码 RAM 和绝大多数参数槽
+   （SCM 写也多数被丢弃，只有 8 个槽可写：15,31,32,57,58,72,76,88）。
+5. 开机默认没有 OSM 初始化、没有 cpufreq；本模块只设 gold 簇，silver 由引导器固定在 ~1.5 GHz。
+6. 不要用于未授权的他人设备；仅用于你自己的硬件研究与实验。
+
+## 仓库内容
+
+| 文件 | 说明 |
+|---|---|
+| `goldclk.c` | **推荐模块**：CPRh 开环调压 + PLL `L_VAL` + RCG 切源（OSM 保持关闭） |
+| `plltry.c` | 底层探针：单独读写 PLL、CPRh、RCG 的调试模块（含 `rcgsel`/`seq`/`setcpr` 等参数，部分操作有挂死风险） |
+| `osmfull.c` | OSM 完整序列/寄存器探测模块（mode 0–13，研究用；部分 mode 会挂死或需要重启，慎用） |
+| `docs/` | 寄存器级调查记录（先读 `docs/README.md`） |
+| `NOTICE` | 第三方出处与致谢 |
+| `LICENSE` | GPL-2.0（全文） |
+
+## 许可证
+
+本项目代码以 **GPL-2.0-only** 发布，见 `LICENSE`。内核模块依赖 GPL 导出的内核符号，
+必须与 Linux 内核的 GPL-2.0 许可兼容。第三方出处见 `NOTICE`。
