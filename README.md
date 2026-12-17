@@ -1,5 +1,7 @@
 # sagit-gold-osm
 
+**中文** | [English](README.en.md)
+
 **Xiaomi Mi 6 (sagit / MSM8998) mainline Linux：OSM 关闭状态下直接设定 Gold 大核频率（最高实测 2092.8 MHz）**
 
 实验性内核模块、完整内核构建配方与寄存器级调查记录。在单台小米6（上游 Linux 7.3.5 + Debian 13）上验证：
@@ -11,6 +13,7 @@
 > - 固定频率、**无 DVFS、无温控降频**，CPRh 开环电压 900–1050 mV，存在**挂死、过热、器件损坏**风险。
 > - 仅面向已解锁 bootloader 并自行编译 mainline 内核的 sagit 设备主人；使用后果自负，不提供任何担保（见 `LICENSE`）。
 > - 操作前请确认你能通过按键/看门狗/刷回原厂 boot 分区恢复设备。
+> - 完整免责声明（中英双语）：[`DISCLAIMER.md`](DISCLAIMER.md)；完整刷机教程（中英双语）：[`FLASHING.md`](FLASHING.md)。
 
 ---
 
@@ -38,6 +41,50 @@ insmod prebuilt/goldclk.ko idx=24
 
 详细步骤、校验值和开机自启服务见 [`prebuilt/README.md`](prebuilt/README.md)，完整发布说明见 [`RELEASE_NOTES.md`](RELEASE_NOTES.md)。
 校验：`cd prebuilt && shasum -a 256 -c SHA256SUMS`。
+
+---
+
+## 测试机配置
+
+| 项目 | 配置 |
+|---|---|
+| 设备 | Xiaomi Mi 6（代号 **sagit**） |
+| SoC / GPU | Qualcomm Snapdragon 835（**MSM8998**）：4× Kryo 280 Gold + 4× Kryo 280 Silver；Adreno 540 |
+| 内存 / 存储 | 6 GB LPDDR4X / 128 GB UFS 2.1 |
+| 分区 | rootfs `/dev/sda17`（ext4，约 112 GiB）；**boot `/dev/sde40`**（64 MB，`PARTNAME=boot`） |
+| 屏幕 | 5.15 英寸 1920×1080 |
+| 系统 / 内核 | **Debian 13 (Trixie) arm64**；上游 **Linux 7.3.5** + 本仓库 DTS/配置/补丁（`prebuilt/config-7.3.5`） |
+| 引导 | bootloader 已解锁；boot 分区用设备内 `dd` 刷入（fastboot 通道亦验证） |
+| 频率 | 默认 OSM disabled：Gold ~307 MHz、Silver ~1545–1552 MHz；`goldclk.ko idx=24` 后 Gold **2092.8 MHz @ 1050 mV** |
+| 调度容量 | DTB 修正 `1536` 后：Silver 1024 / Gold 682 |
+| 实测 | Gold 415.6–418.0 MIT/s，Silver 308.3 MIT/s；15 s 满载 34.9 °C；8 核在线；仅短时验证 |
+
+> `prebuilt/boot-full-20261217.img` 的 cmdline 为 `root=/dev/sda17`、ramdisk 为空，**仅适用于上面这套 Debian 13 根文件系统布局**；
+> Android/MIUI 或其他分区布局请勿直刷，可基于你自己的 boot.img 用 `scripts/replace_kernel.py` 重新打包。
+
+## 刷机教程（完整版：[`FLASHING.md`](FLASHING.md)，中英双语）
+
+> ⚠️ 刷机前先读 [`DISCLAIMER.md`](DISCLAIMER.md)。高风险管理操作：**先备份当前 boot 分区**，确认能通过 fastboot/按键恢复。
+
+1. **下载并校验**：`prebuilt/boot-full-20261217.img`（SHA256 必须等于 `e6d5903d8795556413c793802fdd4da90431d4181fc50f2ea434b274c3d27cd0`）。
+2. **备份 boot 分区**（root shell，先确认 `PARTNAME=boot` 是哪个设备）：
+   ```sh
+   for b in /sys/class/block/sd*; do n=$(basename $b); p=$(grep PARTNAME $b/uevent | cut -d= -f2); echo "$n $p"; done
+   dd if=/dev/sde40 of=/root/boot-backup.img bs=4096 conv=fsync && sync
+   ```
+3. **刷入（任选其一）**：
+   - **fastboot（推荐）**：关机后按住 **音量下 + 电源** 进 fastboot；`fastboot devices` 确认连接；`fastboot flash boot boot-full-20261217.img`；`fastboot reboot`。
+   - **设备内 dd**：`dd if=boot-full-20261217.img of=/dev/sde40 bs=4096 conv=fsync && sync && reboot`（分区号必须确认为 boot，写错会变砖）。
+4. **首次启动**：干净开机态 OSM disabled，Gold 默认约 **307 MHz**（正常）。验证 `uname -r` = 7.3.5，`cpu4/cpu_capacity` = 1024，`cpu0/cpu_capacity` = 682。
+5. **开启 2.09 GHz 大核**：
+   ```sh
+   cp goldclk.ko /usr/local/lib/osm/goldclk.ko && chmod 644 /usr/local/lib/osm/goldclk.ko
+   insmod /usr/local/lib/osm/goldclk.ko idx=24
+   dmesg | grep goldclk
+   ```
+   开机自启的 systemd 服务示例见 `FLASHING.md` / `prebuilt/README.md`。
+6. **回滚**：`fastboot flash boot boot-backup.img`（或 `dd` 写回备份）；仅关大核：`rmmod goldclk` 后重启回 ~307 MHz。
+7. **故障排查**（fastboot 不识、黑屏、模块格式错误、WiFi 缺失、过热处理）见 `FLASHING.md` 表格。
 
 ---
 
@@ -171,6 +218,10 @@ fastboot flash boot boot-new.img
 | `Makefile` | 编译三个 out-of-tree 模块（需指定目标内核树） |
 | `docs/` | 寄存器级调查记录（先读 `docs/README.md`） |
 | `NOTICE` | 第三方出处与致谢 |
+| `prebuilt/` | 预编译成品：boot 镜像、完整内核、模块、配置、校验（见上） |
+| `FLASHING.md` | **刷机教程（中英双语）**：测试机配置、备份、fastboot/dd、开启 2.09GHz、回滚、排错 |
+| `DISCLAIMER.md` | **免责声明（中英双语）** |
+| `README.en.md` | English README |
 | `LICENSE` | GPL-2.0（全文） |
 
 ## 许可证

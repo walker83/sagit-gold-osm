@@ -16,6 +16,8 @@
 
 完整 64 位哈希见 `SHA256SUMS`。
 
+> 完整双语刷机教程见 [`../FLASHING.md`](../FLASHING.md)；免责声明见 [`../DISCLAIMER.md`](../DISCLAIMER.md)。
+>
 > ⚠️ 实验性 PoC，固定频率、无 DVFS/温控、CPRh 开环电压 900–1050 mV。
 > 存在挂死 / 过热 / 器件损坏风险，后果自负，详见根目录 `README.md` 和 `LICENSE`。
 > 刷机前务必备份原 boot 分区，并确认能通过 fastboot / 按键恢复。
