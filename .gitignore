@@ -25,3 +25,11 @@ modules.order
 
 __pycache__/
 *.pyc
+
+# keep prebuilt release artifacts tracked
+!prebuilt/
+!prebuilt/*.ko
+!prebuilt/*.img
+!prebuilt/*.gz
+!prebuilt/*.tar.gz
+!prebuilt/Image.gz-dtb

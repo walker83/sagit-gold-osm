@@ -1,0 +1,37 @@
+sagit-gold-osm prebuilt build-info
+==================================
+build date      : 2026-12-17 (CST)
+kernel version  : 7.3.5 (upstream stable linux-7.3.5.tar.xz)
+device          : Xiaomi Mi 6 (sagit, MSM8998)
+build machine   : Alpine Linux VM (aarch64), 8 jobs
+toolchain       : gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1
+config          : config-7.3.5 (sagit_defconfig + kernel/configs/mi6.fragment)
+patches         : see patch-report.txt
+                  0001, 0002, 0004, 0005, 0006, 0007, 0008, 0009 APPLIED
+                  0003-tfa9888-codec SKIPPED (dry-run not applicable)
+dtb capacities  : silver capacity-dmips-mhz = 1024, gold = 1536
+module vermagic : 7.3.5 SMP preempt mod_unload aarch64
+
+artifacts
+---------
+Image.gz-dtb              complete bootable kernel image (gzip Image + sagit DTB)
+boot-full-20261217.img    complete Android boot.img built by scripts/replace_kernel.py
+                          using boot-cap3 header/ramdisk + the Image.gz-dtb above
+goldclk.ko                out-of-tree tuning module (GPL-2.0-only)
+plltry.ko                 low-level PLL/CPRh probe module
+osmfull.ko                OSM sequencer probe module
+modules.tar.gz            full kernel modules for this kernel (lib/modules/7.3.5)
+config-7.3.5              kernel .config used
+patch-report.txt          patch application log
+
+reproduce
+---------
+    sh scripts/build-kernel.sh
+    # -> $HOME/kbuild/sagit-gold-osm-build/Image.gz-dtb
+    # -> $HOME/kbuild/sagit-gold-osm-build/modules.tar.gz
+    python3 scripts/replace_kernel.py <base-boot.img> Image.gz-dtb boot-new.img
+    make -C $HOME/kbuild/sagit-gold-osm-build/linux-7.3.5 M=$PWD modules
+
+license
+-------
+GPL-2.0-only (see LICENSE and NOTICE). No proprietary firmware blobs are included.

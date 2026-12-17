@@ -1,0 +1,9 @@
+APPLIED  0001-ath10k-persist-split-amsdu.patch
+APPLIED  0002-pmi8998-fuel-gauge-and-charger.patch
+SKIPPED  0003-tfa9888-codec.patch (干跑不适用)
+APPLIED  0004-qcom-smbx-bypass-charging.patch
+APPLIED  0005-media-camss-add-msm8998-support.patch
+APPLIED  0006-media-i2c-add-imx386-and-ak7371.patch
+APPLIED  0007-clk-qcom-mmcc-msm8998-fix-mclk-mnd-and-24mhz.patch
+APPLIED  0008-backlight-qcom-wled-disable-on-zero-default-brightness.patch
+APPLIED  0009-power-qcom-smbx-add-otg-vbus-control.patch

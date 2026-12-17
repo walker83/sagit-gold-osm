@@ -14,6 +14,33 @@
 
 ---
 
+## ⚡ 预编译成品（免编译，直接下载）
+
+不想自己编译？仓库 [`prebuilt/`](prebuilt/) 已放好本次完整编译的全部成品（并发布在 Releases）：
+
+| 成品 | 文件 | 说明 |
+|---|---|---|
+| 可刷 boot 镜像 | [`prebuilt/boot-full-20261217.img`](prebuilt/boot-full-20261217.img) | 完整内核 Android boot 镜像，fastboot / dd 直刷 |
+| 完整内核 | [`prebuilt/Image.gz-dtb`](prebuilt/Image.gz-dtb) | Linux 7.3.5 完整内核（Image.gz + Mi 6 DTB，capacity 已修正） |
+| 核心模块 | [`prebuilt/goldclk.ko`](prebuilt/goldclk.ko) | 大核调频（`insmod goldclk.ko idx=24` → 2092.8 MHz） |
+| 探针模块 | `prebuilt/plltry.ko`、`prebuilt/osmfull.ko` | 寄存器实验用 |
+| 全部内核模块 | [`prebuilt/modules.tar.gz`](prebuilt/modules.tar.gz) | 本次内核对应的 `lib/modules/7.3.5/` 完整模块 |
+| 配置与校验 | `prebuilt/config-7.3.5`、`prebuilt/patch-report.txt`、`prebuilt/SHA256SUMS`、`prebuilt/build-info.txt` | 可复现构建 |
+
+```sh
+# 刷入完整内核（先备份原 boot 分区！）
+fastboot flash boot prebuilt/boot-full-20261217.img && fastboot reboot
+# 或设备内：dd if=prebuilt/boot-full-20261217.img of=/dev/sde40 bs=4096 conv=fsync && sync && reboot
+
+# 开机后启用 2.09GHz 大核（默认约 307MHz）
+insmod prebuilt/goldclk.ko idx=24
+```
+
+详细步骤、校验值和开机自启服务见 [`prebuilt/README.md`](prebuilt/README.md)，完整发布说明见 [`RELEASE_NOTES.md`](RELEASE_NOTES.md)。
+校验：`cd prebuilt && shasum -a 256 -c SHA256SUMS`。
+
+---
+
 ## 它解决什么问题
 
 mainline 下 MSM8998 没有可用的 cpufreq 驱动，且这台机器引导器**没有初始化 OSM**（sequencer 微码 RAM 与大多数参数槽还被 TZ 写保护）。
